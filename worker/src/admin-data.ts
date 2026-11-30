@@ -165,6 +165,22 @@ interface ChildRow {
 	updated_at: number | null;
 }
 
+/** class_memberships JOIN classes JOIN parents 的一行（管理员用户数据的班级归属） */
+interface ClassMembershipJoinRow {
+	child_id: string;
+	class_id: string;
+	class_name: string;
+	teacher_email: string | null;
+}
+
+/** 教师邮箱脱敏：仅暴露首字符 + 域名，供 admin 用户页 teacher_label 使用 */
+function maskEmail(email: string | null | undefined): string | null {
+	if (!email) return null;
+	const at = email.indexOf("@");
+	if (at <= 0) return "***";
+	return `${email.slice(0, 1)}***${email.slice(at)}`;
+}
+
 /**
  * Admin 获取用户数据（家长 + 孩子，D1 权威数据）。
  * 返回 { users, all_children } 契约与历史 API 一致：
@@ -197,6 +213,29 @@ export async function handleV1AdminUsers(
 			 ORDER BY created_at DESC`
 		).bind().all<ChildRow>();
 
+		// 一次批量查询孩子 → 有效班级 → 教师（避免 N+1）。
+		// 仅返回有效成员关系（class_memberships.status='active'）及有效班级（classes.status='active'）。
+		// 防御降级：测试/旧库若缺 classes/class_memberships 表则返回空归属，不破坏 users 主链路。
+		let membershipRows: ClassMembershipJoinRow[] = [];
+		try {
+			const membershipRes = await env.DB.prepare(
+				`SELECT cm.child_id, c.id AS class_id, c.name AS class_name, p.email AS teacher_email
+				 FROM class_memberships cm
+				 JOIN classes c ON c.id = cm.class_id AND c.status = 'active'
+				 LEFT JOIN parents p ON p.id = c.teacher_id
+				 WHERE cm.status = 'active'
+				 ORDER BY c.created_at DESC`
+			).bind().all<ClassMembershipJoinRow>();
+			membershipRows = membershipRes.results ?? [];
+		} catch (error) {
+			// 表不存在（如本地测试 schema 未建课堂表）→ 空归属；其余异常上抛。
+			if (error instanceof Error && /no such table/i.test(error.message)) {
+				console.warn("[admin-data] classes/class_memberships 表缺失，class_memberships 降级为空");
+			} else {
+				throw error;
+			}
+		}
+
 		const parents = (parentRes.results ?? []).map((p) => ({
 			id: p.id,
 			email: p.email,
@@ -210,6 +249,20 @@ export async function handleV1AdminUsers(
 		const emailById = new Map<string, string>(
 			(parentRes.results ?? []).map((p) => [p.id, p.email]),
 		);
+
+		// 孩子 ID → 班级归属数组（多班级完整保留；无班级 → 空数组）
+		const membershipsByChildId = new Map<string, Array<{
+			class_id: string;
+			class_name: string;
+			teacher_label: string | null;
+		}>>();
+		for (const m of membershipRows) {
+			const key = m.child_id;
+			const entry = { class_id: m.class_id, class_name: m.class_name, teacher_label: maskEmail(m.teacher_email) };
+			const list = membershipsByChildId.get(key);
+			if (list) list.push(entry);
+			else membershipsByChildId.set(key, [entry]);
+		}
 
 		const allChildren = (childRes.results ?? []).map((c) => ({
 			id: c.id,
@@ -225,6 +278,7 @@ export async function handleV1AdminUsers(
 			estimated_level: c.estimated_level,
 			confirmed_level: c.confirmed_level,
 			assessment_status: c.assessment_status,
+			class_memberships: membershipsByChildId.get(c.id) ?? [],
 			created_at: toIso(c.created_at),
 			updated_at: toIso(c.updated_at),
 		}));

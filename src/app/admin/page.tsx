@@ -11,6 +11,19 @@ import { QuestionItem, Child, TestResult, Level } from '@/lib/types';
 type AdminTab = 'results' | 'charlib' | 'users' | 'questions' | 'books' | 'classpush';
 
 /**
+ * 孩子扩展类型：管理员用户数据中展示的班级归属（D1 admin/users 接口注入）。
+ * class_memberships 由 worker 端批量关联 class_memberships → classes → parents（teacher）。
+ * 向后兼容：无该字段（旧响应）时按未分班处理。
+ */
+interface AdminChildWithMemberships extends Child {
+  class_memberships?: Array<{
+    class_id: string;
+    class_name: string;
+    teacher_label: string | null;
+  }>;
+}
+
+/**
  * BUG-12/BUG-14 已知历史脏数据：旧版计时逻辑（session 创建时间差值）产生的
  * 异常测评用时记录。仅用于后台展示层提示"历史用时不可靠"，不改动原始数据。
  * 必须以精确 test_result_id 判断，禁止用 `<=8 秒` 等宽泛条件。
@@ -788,6 +801,8 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                       <thead className="bg-gray-50">
                         <tr>
                           <th className="text-left px-4 py-3 text-gray-600">姓名</th>
+                          <th className="text-left px-4 py-3 text-gray-600">所属班级</th>
+                          <th className="text-left px-4 py-3 text-gray-600">所属教师</th>
                           <th className="text-left px-4 py-3 text-gray-600">年龄</th>
                           <th className="text-left px-4 py-3 text-gray-600">年级</th>
                           <th className="text-left px-4 py-3 text-gray-600">国家</th>
@@ -800,9 +815,33 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                         {children.map((c) => {
                           const testCount = results.filter((r) => r.child_id === c.id).length;
                           const charCount = charLibData[c.id]?.length || 0;
+                          const memberships = (c as AdminChildWithMemberships).class_memberships ?? [];
+                          const hasMemberships = memberships.length > 0;
                           return (
                             <tr key={c.id} className="border-t hover:bg-gray-50">
                               <td className="px-4 py-3 font-medium">{c.nickname}</td>
+                              <td className="px-4 py-3">
+                                {hasMemberships ? (
+                                  <div className="flex flex-col gap-0.5">
+                                    {memberships.map((m) => (
+                                      <span key={m.class_id} className="text-gray-700">{m.class_name}</span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-gray-400">未分班</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3">
+                                {hasMemberships ? (
+                                  <div className="flex flex-col gap-0.5">
+                                    {memberships.map((m) => (
+                                      <span key={m.class_id} className="text-gray-500">{m.teacher_label || '—'}</span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-gray-400">—</span>
+                                )}
+                              </td>
                               <td className="px-4 py-3">{c.age}</td>
                               <td className="px-4 py-3">{c.grade}</td>
                               <td className="px-4 py-3">{c.country}</td>
