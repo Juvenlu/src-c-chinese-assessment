@@ -1,58 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseClient } from '@/storage/database/supabase-client';
-import { getAllQuestions } from '@/lib/questions';
+import { NextResponse } from "next/server";
 
-export async function POST(request: NextRequest) {
-  try {
-    const client = getSupabaseClient();
+// 安全封口：Supabase 题库已随架构迁移废弃（生产数据源为 Worker / D1）。
+// POST /api/seed 存在无鉴权写入与 force=true 清库风险，整体禁用，固定返回 403。
+// 正式测评（Quick / Formal / 抽测闯关）题目均来自前端内置题库（src/lib/questions.ts），不受此封口影响。
+// 题库读取走 /api/questions（GET 保留）。
 
-    // Check for force rebuild param
-    let forceRebuild = false;
-    try {
-      const body = await request.json();
-      forceRebuild = body?.force === true;
-    } catch {
-      // No body or invalid JSON - ignore
-    }
-
-    // If force rebuild, delete existing questions first
-    if (forceRebuild) {
-      const { error: deleteError } = await client
-        .from('question_bank')
-        .delete()
-        .neq('id', '00000000-0000-0000-0000-000000000000'); // delete all
-
-      if (deleteError) {
-        console.warn('清空题库警告:', deleteError.message);
-      }
-    } else {
-      // Check if questions already exist
-      const { count, error: countError } = await client
-        .from('question_bank')
-        .select('*', { count: 'exact', head: true });
-
-      if (countError) throw new Error(`查询题库失败: ${countError.message}`);
-
-      if (count && count > 0) {
-        return NextResponse.json({ message: `题库已有 ${count} 道题目，跳过导入` });
-      }
-    }
-
-    // Seed all questions
-    const allQuestions = getAllQuestions();
-
-    const { error: insertError } = await client
-      .from('question_bank')
-      .insert(allQuestions);
-
-    if (insertError) throw new Error(`导入题库失败: ${insertError.message}`);
-
-    return NextResponse.json({
-      message: `成功导入 ${allQuestions.length} 道题目`,
-      count: allQuestions.length,
-    });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : '未知错误';
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
+export async function POST() {
+  return NextResponse.json(
+    { error: "题库管理功能暂未开放" },
+    { status: 403 }
+  );
 }

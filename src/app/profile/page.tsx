@@ -53,9 +53,6 @@ function ProfileContent() {
           if (sessionError) throw new Error(sessionError);
           if (!sessionData?.id) throw new Error('创建测试会话失败');
 
-          // Seed questions if needed
-          await fetch('/api/seed', { method: 'POST' });
-
           router.push(`/test?sessionId=${sessionData.id}&level=${targetLevel}`);
         }
       } catch (err) {
@@ -125,9 +122,6 @@ function ProfileContent() {
         });
         const { data: sessionData, error: sessionError } = await sessionRes.json();
         if (sessionError) throw new Error(sessionError);
-
-        // Seed questions if needed
-        await fetch('/api/seed', { method: 'POST' });
 
         router.push(`/test?sessionId=${sessionData.id}&level=${level}`);
       }

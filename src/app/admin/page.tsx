@@ -61,12 +61,6 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
   const [episodePages, setEpisodePages] = useState<any[]>([]);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [wordFile, setWordFile] = useState<File | null>(null);
-  const [newEpisode, setNewEpisode] = useState({
-    series_name: '西游记',
-    episode_number: 1,
-    episode_title: '',
-    page_count: 10,
-  });
   const [generating, setGenerating] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -196,17 +190,6 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
     }
   };
 
-  const handleSeedQuestions = async () => {
-    try {
-      const res = await fetch('/api/seed', { method: 'POST' });
-      const data = await res.json();
-      alert(data.message || data.error);
-      loadData();
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   const [editingQuestion, setEditingQuestion] = useState<any>(null);
   const [editForm, setEditForm] = useState<any>({});
 
@@ -272,47 +255,6 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
       loadData();
     } catch (err) {
       console.error(err);
-    }
-  };
-
-  const handleAddEpisode = async () => {
-    // 验证必填字段
-    if (!newEpisode.series_name.trim()) {
-      alert('请填写系列名');
-      return;
-    }
-    if (!newEpisode.episode_title.trim()) {
-      alert('请填写标题');
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/books/episodes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newEpisode),
-      });
-      const data = await res.json();
-      
-      if (data.error) {
-        alert('创建失败：' + data.error);
-        return;
-      }
-      
-      if (data.data) {
-        alert('绘本集创建成功！');
-        setNewEpisode({ series_name: '西游记', episode_number: newEpisode.episode_number + 1, episode_title: '', page_count: 10 });
-        // 重新获取列表并自动选中新创建的绘本集
-        const res2 = await fetch('/api/books/episodes');
-        const data2 = await res2.json();
-        setEpisodes(data2.data || []);
-        if (data2.data && data2.data.length > 0) {
-          setSelectedEpisode(data2.data[data2.data.length - 1]); // 选中最后一个（刚创建的）
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      alert('创建失败：' + (err as Error).message);
     }
   };
 
@@ -888,14 +830,6 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                     </select>
                     <span className="text-sm text-gray-500">共 {questions.length} 道题</span>
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={handleSeedQuestions}
-                      className="px-4 py-2 bg-[var(--color-src-secondary)] text-white rounded-lg text-sm hover:opacity-90"
-                    >
-                      导入默认题库
-                    </button>
-                  </div>
                 </div>
 
                 <div className="bg-white rounded-xl shadow-sm overflow-hidden">
@@ -1018,45 +952,6 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                 {/* Workshop View (existing content) */}
                 {bookView === 'workshop' && (
                   <>
-                {/* Create Episode */}
-                <div className="bg-white rounded-xl shadow-sm p-6">
-                  <h2 className="font-display text-xl text-gray-800 mb-4">创建新绘本集</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-                    <input
-                      className="px-3 py-2 border rounded-lg text-sm"
-                      placeholder="系列名"
-                      value={newEpisode.series_name}
-                      onChange={(e) => setNewEpisode({ ...newEpisode, series_name: e.target.value })}
-                    />
-                    <input
-                      className="px-3 py-2 border rounded-lg text-sm"
-                      placeholder="集数"
-                      type="number"
-                      value={newEpisode.episode_number}
-                      onChange={(e) => setNewEpisode({ ...newEpisode, episode_number: parseInt(e.target.value) || 1 })}
-                    />
-                    <input
-                      className="px-3 py-2 border rounded-lg text-sm"
-                      placeholder="标题"
-                      value={newEpisode.episode_title}
-                      onChange={(e) => setNewEpisode({ ...newEpisode, episode_title: e.target.value })}
-                    />
-                    <input
-                      className="px-3 py-2 border rounded-lg text-sm"
-                      placeholder="页数"
-                      type="number"
-                      value={newEpisode.page_count}
-                      onChange={(e) => setNewEpisode({ ...newEpisode, page_count: parseInt(e.target.value) || 10 })}
-                    />
-                  </div>
-                  <button
-                    onClick={handleAddEpisode}
-                    className="px-6 py-2 bg-[var(--color-src-primary)] text-white rounded-lg hover:opacity-90"
-                  >
-                    创建绘本集
-                  </button>
-                </div>
-
                 {/* Episode List */}
                 <div className="bg-white rounded-xl shadow-sm p-6">
                   <h2 className="font-display text-xl text-gray-800 mb-4">绘本集列表</h2>

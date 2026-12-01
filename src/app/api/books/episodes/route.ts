@@ -22,21 +22,11 @@ export async function GET(request: NextRequest) {
 }
 
 // POST: create new episode
-export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const { series_name, episode_number, episode_title, page_count } = body;
-
-    const client = getSupabaseClient();
-    const { data, error } = await client
-      .from("book_episodes")
-      .insert([{ series_name, episode_number, episode_title, page_count: page_count || 10, status: "draft" }])
-      .select()
-      .single();
-
-    if (error) throw error;
-    return NextResponse.json({ data });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
-  }
+// 安全封口：无鉴权写入风险，整体禁用（与 /api/books/episodes/[id]/pages、import、import-from-r2 子路由一致）。
+// Production 绘本集管理已迁移至 Worker /v1/admin/episodes。
+export async function POST() {
+  return NextResponse.json(
+    { error: "内容管理权限体系尚未建立，此接口暂不开放" },
+    { status: 403 }
+  );
 }
