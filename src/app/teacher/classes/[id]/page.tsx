@@ -13,6 +13,7 @@ import {
   Library,
   Loader2,
   RefreshCw,
+  TrendingUp,
   UserRound,
   Users,
 } from 'lucide-react';
@@ -33,6 +34,10 @@ interface ClassBookItem {
   episode_id: number;
   episode_title: string | null;
   book_status: string;
+  /** SRC 等级（P0 教师阅读看板：明细展示用） */
+  level_tier: string;
+  /** 成功上架时间戳（epoch 秒）；NULL=未上架 */
+  pushed_at: number | null;
   read_state: 'not_started' | 'reading' | 'completed';
   completed_at: number | null;
 }
@@ -75,6 +80,55 @@ const READ_STATE_CLASS: Record<ClassBookItem['read_state'], string> = {
   reading: 'bg-[var(--color-src-accent)]/25 text-amber-700',
   completed: 'bg-[var(--color-src-secondary)]/15 text-teal-700',
 };
+
+/** 课堂绘本统计（P0）：仅统计有成功上架依据（pushed_at 非空）的实例；
+ *  已完成含历史归档记录；当前未完成 = 阅读中 + 未开始（均限于已上架实例）。 */
+function deriveClassStats(books: ClassBookItem[] | undefined) {
+  const pushed = (Array.isArray(books) ? books : []).filter((b) => b.pushed_at != null);
+  const completed = pushed.filter((b) => b.read_state === 'completed').length;
+  const reading = pushed.filter((b) => b.read_state === 'reading').length;
+  const notStarted = pushed.filter((b) => b.read_state === 'not_started').length;
+  return {
+    /** 累计成功上架课堂绘本数 */
+    pushedCount: pushed.length,
+    /** 累计已完成（含历史） */
+    completed,
+    /** 阅读中 */
+    reading,
+    /** 未开始 */
+    notStarted,
+    /** 当前未完成（阅读中 + 未开始） */
+    unfinished: reading + notStarted,
+  };
+}
+
+/** 班级/学生统计数字块（P0 教师阅读看板） */
+function OverviewStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-2xl bg-gray-50/70 p-4 text-center">
+      <p
+        className="text-2xl font-bold text-gray-800"
+        style={{ fontFamily: "'ZCOOL KuaiLe', cursive" }}
+      >
+        {value}
+      </p>
+      <p className="text-xs text-gray-500 mt-1">{label}</p>
+    </div>
+  );
+}
+
+/** 学生课堂阅读整体状态（Epic 参考：教师可一眼区分未开始 / 阅读中 / 全部完成） */
+function classReadingBadge(st: ReturnType<typeof deriveClassStats>): {
+  text: string;
+  cls: string;
+} {
+  if (st.pushedCount === 0) return { text: '暂无课堂绘本', cls: 'bg-gray-100 text-gray-400' };
+  if (st.unfinished === 0) {
+    return { text: '全部完成', cls: 'bg-[var(--color-src-secondary)]/15 text-teal-700' };
+  }
+  if (st.reading > 0) return { text: `阅读中 ${st.reading} 本`, cls: 'bg-[var(--color-src-accent)]/25 text-amber-700' };
+  return { text: '未开始', cls: 'bg-gray-100 text-gray-400' };
+}
 
 /** 推送请求（P4-T7-1）：episode_id 第一阶段为 NULL，故事由管理员处理时指定 */
 interface PushRequestItem {
@@ -443,6 +497,13 @@ export default function TeacherClassDetailPage({
     );
   }
 
+  // 班级阅读总览（P0）：前端聚合，仅统计已上架课堂实例
+  const overviewStats = (() => {
+    const all = members.flatMap((m) => m.reading?.class_books ?? []);
+    const s = deriveClassStats(all);
+    return { studentCount: members.length, ...s };
+  })();
+
   return (
     <div className="min-h-screen bg-[var(--color-src-bg)] py-8 px-4">
       <div className="max-w-2xl mx-auto space-y-6">
@@ -705,6 +766,20 @@ export default function TeacherClassDetailPage({
           );
         })()}
 
+        {/* 班级阅读总览（P0）：课堂实例统计，与家庭阅读分开 */}
+        <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4">
+          <h2 className="font-bold text-gray-800 flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-[var(--color-src-primary)]" />
+            班级阅读总览
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <OverviewStat label="班级学生" value={overviewStats.studentCount} />
+            <OverviewStat label="累计上架课堂绘本" value={overviewStats.pushedCount} />
+            <OverviewStat label="累计已完成" value={overviewStats.completed} />
+            <OverviewStat label="当前未完成" value={overviewStats.unfinished} />
+          </div>
+        </div>
+
         {/* 学生名单 */}
         <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4">
           <h2 className="font-bold text-gray-800 flex items-center gap-2">
@@ -744,6 +819,17 @@ export default function TeacherClassDetailPage({
                     >
                       {m.confirmed_level || '未测评'}
                     </span>
+                    {(() => {
+                      const badge = classReadingBadge(deriveClassStats(m.reading?.class_books));
+                      return (
+                        <span
+                          className={`hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${badge.cls}`}
+                          title="课堂绘本阅读状态"
+                        >
+                          {badge.text}
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {/* 累计阅读成果（S5H-3B-1）：home+class 聚合，家庭绘本仅数字 */}
@@ -772,22 +858,57 @@ export default function TeacherClassDetailPage({
                     </span>
                   </div>
 
-                  {/* 课堂绘本逐本状态（仅本班课堂书；不含家庭绘本明细） */}
-                  {(m.reading?.class_books?.length ?? 0) > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {m.reading!.class_books.map((b) => (
-                        <span
-                          key={b.custom_book_id}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${READ_STATE_CLASS[b.read_state]}`}
-                        >
-                          <BookOpen className="w-3 h-3" />
-                          {b.episode_title || `课堂绘本 #${b.custom_book_id}`}
-                          {' · '}
-                          {READ_STATE_LABEL[b.read_state]}
-                          {b.read_state === 'completed' && b.completed_at
-                            ? `（${formatEpochDate(b.completed_at)}）`
-                            : ''}
+                  {/* 课堂绘本统计（P0）：仅已上架实例；课堂与家庭分开；N/2 为展示性额度提示 */}
+                  {(() => {
+                    const st = deriveClassStats(m.reading?.class_books);
+                    return (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+                        <span>
+                          课堂已上架 <span className="font-bold text-gray-700">{st.pushedCount}</span> 本
                         </span>
+                        <span>
+                          已完成 <span className="font-bold text-gray-700">{st.completed}</span>
+                        </span>
+                        <span>
+                          阅读中 <span className="font-bold text-gray-700">{st.reading}</span>
+                        </span>
+                        <span>
+                          未开始 <span className="font-bold text-gray-700">{st.notStarted}</span>
+                        </span>
+                        <span>
+                          当前未完成{' '}
+                          <span className="font-bold text-gray-700">
+                            {st.unfinished}/2
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  })()}
+
+                  {/* 课堂绘本逐本明细（P0）：标题 / SRC 等级 / 上架日期 / 状态 / 完成日期 */}
+                  {(m.reading?.class_books?.length ?? 0) > 0 && (
+                    <div className="flex flex-col gap-1.5">
+                      {m.reading!.class_books.map((b) => (
+                        <div
+                          key={b.custom_book_id}
+                          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+                        >
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full font-medium ${READ_STATE_CLASS[b.read_state]}`}
+                          >
+                            {READ_STATE_LABEL[b.read_state]}
+                          </span>
+                          <span className="font-medium text-gray-700">
+                            {b.episode_title || `课堂绘本 #${b.custom_book_id}`}
+                          </span>
+                          <span className="text-gray-400">{b.level_tier || '—'}</span>
+                          <span className="text-gray-400">
+                            {b.pushed_at != null ? `上架 ${formatEpochDate(b.pushed_at)}` : '未上架'}
+                          </span>
+                          {b.read_state === 'completed' && b.completed_at != null && (
+                            <span className="text-teal-600">完成于 {formatEpochDate(b.completed_at)}</span>
+                          )}
+                        </div>
                       ))}
                     </div>
                   )}

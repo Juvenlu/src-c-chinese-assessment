@@ -246,6 +246,10 @@ interface ClassBookReadingState {
 	episode_id: number;
 	episode_title: string | null;
 	book_status: string;
+	/** 课堂绘本 SRC 等级（P0 教师阅读看板：明细展示用） */
+	level_tier: string;
+	/** 成功上架时间戳 epoch 秒；NULL=未上架（近端查询不提供） */
+	pushed_at: number | null;
 	read_state: "not_started" | "reading" | "completed";
 	completed_at: number | null;
 }
@@ -324,7 +328,7 @@ export async function handleGetClass(request: Request, env: Env, classId: string
 		}
 		const { results: classBookRows } = await env.DB.prepare(
 			`SELECT cb.child_id, cb.id AS custom_book_id, cb.episode_id, cb.status AS book_status,
-			        be.episode_title,
+			        be.episode_title, cb.level_tier, cb.pushed_at,
 			        CASE WHEN MAX(COALESCE(rr.completed, 0)) = 1 THEN 'completed'
 			             WHEN COALESCE(MAX(rr.pages_read), 0) > 0 THEN 'reading'
 			             ELSE 'not_started' END AS read_state,
@@ -335,7 +339,7 @@ export async function handleGetClass(request: Request, env: Env, classId: string
 			 WHERE cb.channel = 'class' AND cb.child_id IN (${ph})
 			 GROUP BY cb.id
 			 ORDER BY cb.id`
-		).bind(...memberIds).all<{ child_id: string; custom_book_id: number; episode_id: number; book_status: string; episode_title: string | null; read_state: ClassBookReadingState["read_state"]; completed_at: number | null }>();
+		).bind(...memberIds).all<{ child_id: string; custom_book_id: number; episode_id: number; book_status: string; episode_title: string | null; level_tier: string; pushed_at: number | null; read_state: ClassBookReadingState["read_state"]; completed_at: number | null }>();
 		for (const r of classBookRows) {
 			const arr = classBooksByChild.get(r.child_id) ?? [];
 			arr.push({
@@ -343,6 +347,8 @@ export async function handleGetClass(request: Request, env: Env, classId: string
 				episode_id: r.episode_id,
 				episode_title: r.episode_title,
 				book_status: r.book_status,
+				level_tier: r.level_tier,
+				pushed_at: r.pushed_at,
 				read_state: r.read_state,
 				completed_at: r.completed_at,
 			});
