@@ -51,6 +51,30 @@ interface RewritePage {
   original_text?: string;
 }
 
+/** 孩子历史推送绘本条目（Worker /v1/admin/children/:id → book_history，只读） */
+interface BookHistoryItem {
+  custom_book_id: number;
+  episode_id: number;
+  series_name: string;
+  series_id: number;
+  episode_number: number;
+  episode_title: string;
+  level_tier: string;
+  channel: 'home' | 'class';
+  status: 'active' | 'archived';
+  is_free: boolean;
+  pushed_at: string | null;
+  first_viewed_at: string | null;
+  completed: boolean;
+}
+
+interface BookHistory {
+  total_pushed: number;
+  completed_count: number;
+  unfinished_count: number;
+  books: BookHistoryItem[];
+}
+
 interface BookWriterProps {
   childList: Child[];
   adminFetch: (url: string, options?: RequestInit) => Promise<Response>;
@@ -279,6 +303,8 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
 
   // Reading profile（从 admin children detail 读取）
   const [readingProfile, setReadingProfile] = useState<any>(null);
+  // 孩子详情/绘本历史加载失败标记：失败时绝不显示「尚未推送」
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   // 加载 Master Story 列表（D1 数据源）
   const loadEpisodes = async () => {
@@ -325,16 +351,25 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
 
   const loadChildProfile = async (childId: string) => {
     setChildLoading(true);
+    setProfileError(null);
     setReadingProfile(null);
     try {
       // 从 Admin Reading Profile 读取（Worker /v1/admin/children/:id → D1）
       const res = await adminFetch(`/api/admin/children/${childId}`);
       if (res.ok) {
         const data = await res.json();
-        setReadingProfile(data.data);
+        if (data && data.data) {
+          setReadingProfile(data.data);
+        } else {
+          // 响应缺失 data：视为失败，不降级为「尚未推送」
+          setProfileError('孩子详情响应异常，请重试');
+        }
+      } else {
+        setProfileError(`加载孩子详情失败（HTTP ${res.status}）`);
       }
     } catch (err) {
       console.error('加载孩子信息失败:', err);
+      setProfileError('加载孩子详情失败，请检查网络后重试');
     } finally {
       setChildLoading(false);
     }
@@ -647,6 +682,68 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
             </div>
           </div>
         )}
+        {/* 历史推送绘本（只读聚合，active + archived，home/class 区分） */}
+        {selectedChild && readingProfile?.book_history && (
+          <div className="mt-3 bg-blue-50 rounded-lg p-4">
+            <div className="text-xs text-gray-500 mb-2">历史推送绘本</div>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 mb-3 text-sm">
+              <span className="text-gray-700">
+                共 <b className="text-gray-900">{readingProfile.book_history.total_pushed}</b> 本
+              </span>
+              <span className="text-gray-700">
+                <b className="text-green-600">{readingProfile.book_history.completed_count}</b> 已完成
+              </span>
+              <span className="text-gray-700">
+                <b className="text-amber-600">{readingProfile.book_history.unfinished_count}</b> 未完成
+              </span>
+            </div>
+            {readingProfile.book_history.books.length > 0 ? (
+              <ul className="space-y-1 text-sm">
+                {readingProfile.book_history.books.map((b: BookHistoryItem) => (
+                  <li key={b.custom_book_id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-gray-700">
+                    <span className="font-medium text-gray-900">
+                      {b.series_name} · 第{b.episode_number}集《{b.episode_title}》
+                    </span>
+                    <span 
+                      className={`px-1.5 py-px rounded text-xs ${
+                        b.channel === 'class' ? 'bg-violet-100 text-violet-700' : 'bg-teal-100 text-teal-700'
+                      }`}
+                    >
+                      {b.channel === 'class' ? '课堂' : '家庭'}
+                    </span>
+                    <span className="px-1.5 py-px rounded bg-gray-100 text-gray-600">{b.level_tier}</span>
+                    <span
+                      className={`px-1.5 py-px rounded text-xs ${
+                        b.status === 'active'
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-gray-100 text-gray-400'
+                      }`}
+                    >
+                      {b.status === 'active' ? '进行中' : '已归档'}
+                    </span>
+                    <span
+                      className={`text-xs ${
+                        b.completed ? 'text-green-600' : 'text-amber-600'
+                      }`}
+                    >
+                      {b.completed ? '已完成' : '未完成'}
+                    </span>
+                    <span className="text-xs text-gray-400">
+                      {b.pushed_at ? `推送 ${new Date(b.pushed_at).toLocaleDateString('zh-CN')}` : '推送时间未知'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="text-sm text-gray-400">该孩子尚未收到绘本推送</div>
+            )}
+          </div>
+        )}
+        {selectedChild && profileError && (
+          <div className="mt-3 bg-red-50 border border-red-200 text-red-600 rounded-lg p-3 text-sm">
+            绘本历史加载失败：{profileError}（无法确认是否已推送，请勿重复推送）
+          </div>
+        )}
         {childLoading && <div className="text-sm text-gray-400">加载中...</div>}
       </div>
 
@@ -671,6 +768,12 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
               <div className="font-bold">{ep.series_name} · 第{ep.episode_number}集</div>
               <div className="text-sm text-gray-500 mt-1">{ep.episode_title}</div>
               <div className="text-xs text-gray-400 mt-2">{ep.page_count} 页 · {ep.status}</div>
+              {/* 历史推送提示：该孩子已收到同一 Master（任意 status/channel 均提示） */}
+              {readingProfile?.book_history?.books?.some((b: BookHistoryItem) => Number(b.episode_id) === Number(ep.id)) && (
+                <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-xs">
+                  已推送过
+                </div>
+              )}
             </div>
           ))}
           {episodes.length === 0 && <div className="text-gray-500 col-span-3">暂无绘本集</div>}

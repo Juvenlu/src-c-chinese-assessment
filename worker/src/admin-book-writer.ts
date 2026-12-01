@@ -1029,6 +1029,53 @@ export async function handleV1AdminChildDetail(
 			console.warn("[admin-child] growth-map calculation skipped:", gmError);
 		}
 
+		// 只读绘本历史：真实推送记录 = custom_books（激活/uplift 时写入），
+		// 阅读完成事件 = reading_records.completed=1。
+		// 只统计已推送（active/archived），Draft/Finalize 未上架不算推送。
+		const historyResp = await env.DB.prepare(
+			`SELECT cb.id AS custom_book_id, cb.episode_id, cb.level_tier, cb.is_free, cb.status,
+			        cb.channel, cb.pushed_at, cb.first_viewed_at,
+			        be.series_name, be.series_id, be.episode_number, be.episode_title,
+			        (SELECT COUNT(*) FROM reading_records rr
+			           WHERE rr.custom_book_id = cb.id AND rr.completed = 1) AS completed_count
+			   FROM custom_books cb
+			   LEFT JOIN book_episodes be ON be.id = cb.episode_id
+			  WHERE cb.child_id = ?
+			  ORDER BY cb.pushed_at DESC, cb.id DESC`
+		).bind(childId).all<{
+			custom_book_id: number;
+			episode_id: number;
+			level_tier: string;
+			is_free: number;
+			status: string;
+			channel: string | null;
+			pushed_at: number | null;
+			first_viewed_at: number | null;
+			series_name: string;
+			series_id: number;
+			episode_number: number;
+			episode_title: string;
+			completed_count: number;
+		}>();
+
+		const books = (historyResp.results || []).map((b) => ({
+			custom_book_id: b.custom_book_id,
+			episode_id: b.episode_id,
+			series_name: b.series_name,
+			series_id: b.series_id,
+			episode_number: b.episode_number,
+			episode_title: b.episode_title,
+			level_tier: b.level_tier,
+			channel: b.channel ?? "home",
+			status: b.status,
+			is_free: b.is_free === 1,
+			pushed_at: b.pushed_at ? new Date(b.pushed_at * 1000).toISOString() : null,
+			first_viewed_at: b.first_viewed_at
+				? new Date(b.first_viewed_at * 1000).toISOString()
+				: null,
+			completed: b.completed_count > 0,
+		}));
+
 		return jsonResponse({
 			success: true,
 			data: {
@@ -1049,6 +1096,12 @@ export async function handleV1AdminChildDetail(
 				assessment_status:
 					growthMap?.assessment_status ?? childRow.assessment_status ?? "not_started",
 				growth_map: growthMap,
+				book_history: {
+					total_pushed: books.length,
+					completed_count: books.filter((b) => b.completed).length,
+					unfinished_count: books.filter((b) => b.status === "active" && !b.completed).length,
+					books,
+				},
 			},
 		}, 200);
 	} catch (error) {
