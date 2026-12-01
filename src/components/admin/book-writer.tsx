@@ -719,7 +719,7 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
                           : 'bg-gray-100 text-gray-400'
                       }`}
                     >
-                      {b.status === 'active' ? '进行中' : '已归档'}
+                      {b.status === 'active' ? '已上架' : '已归档'}
                     </span>
                     <span
                       className={`text-xs ${
