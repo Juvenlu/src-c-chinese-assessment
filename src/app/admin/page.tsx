@@ -21,6 +21,8 @@ interface AdminChildWithMemberships extends Child {
     class_name: string;
     teacher_label: string | null;
   }>;
+  /** Worker 端已服务端脱敏的家长邮箱（首字符 + 星号 + 完整域名），空值显示 — */
+  parent_email?: string | null;
 }
 
 /**
@@ -763,6 +765,7 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                       <thead className="bg-gray-50">
                         <tr>
                           <th className="text-left px-4 py-3 text-gray-600">姓名</th>
+                          <th className="text-left px-4 py-3 text-gray-600">家长邮箱</th>
                           <th className="text-left px-4 py-3 text-gray-600">所属班级</th>
                           <th className="text-left px-4 py-3 text-gray-600">所属教师</th>
                           <th className="text-left px-4 py-3 text-gray-600">年龄</th>
@@ -782,6 +785,7 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                           return (
                             <tr key={c.id} className="border-t hover:bg-gray-50">
                               <td className="px-4 py-3 font-medium">{c.nickname}</td>
+                              <td className="px-4 py-3 text-gray-600">{(c as AdminChildWithMemberships).parent_email || '—'}</td>
                               <td className="px-4 py-3">
                                 {hasMemberships ? (
                                   <div className="flex flex-col gap-0.5">

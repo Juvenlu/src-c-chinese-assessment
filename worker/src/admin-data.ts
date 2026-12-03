@@ -182,6 +182,23 @@ function maskEmail(email: string | null | undefined): string | null {
 }
 
 /**
+ * 家长邮箱脱敏（admin 用户数据「家长邮箱」列专用）：
+ * 仅保留用户名首字符，其余字符等量替换为 *，保留完整 @ 及域名。
+ * 示例：puminran@gmail.com → p*******@gmail.com（"uminran"=7 字符 → 7 个 *）
+ * 单字符用户名也至少补 1 个 *，避免完整邮箱被显示。
+ * 空值 / 无 @ 等异常格式安全兜底，不抛异常、不泄露原值。
+ */
+function maskParentEmail(email: string | null | undefined): string | null {
+	if (!email) return null;
+	const at = email.indexOf("@");
+	if (at <= 0) return "***";
+	const local = email.slice(0, at);
+	const domain = email.slice(at); // 含 @，保留完整域名
+	const stars = "*".repeat(Math.max(local.length - 1, 1));
+	return `${local.slice(0, 1)}${stars}${domain}`;
+}
+
+/**
  * Admin 获取用户数据（家长 + 孩子，D1 权威数据）。
  * 返回 { users, all_children } 契约与历史 API 一致：
  * - users：家长列表（不含 password_hash 等敏感字段）
@@ -238,7 +255,7 @@ export async function handleV1AdminUsers(
 
 		const parents = (parentRes.results ?? []).map((p) => ({
 			id: p.id,
-			email: p.email,
+			email: maskParentEmail(p.email),
 			email_verified: p.email_verified === 1,
 			status: p.status,
 			roles: p.roles,
@@ -246,6 +263,7 @@ export async function handleV1AdminUsers(
 			updated_at: toIso(p.updated_at),
 		}));
 
+		// 内部关联 Map 保留完整邮箱（仅服务端内部使用，用于注入 parent_email 后脱敏输出）
 		const emailById = new Map<string, string>(
 			(parentRes.results ?? []).map((p) => [p.id, p.email]),
 		);
@@ -267,7 +285,7 @@ export async function handleV1AdminUsers(
 		const allChildren = (childRes.results ?? []).map((c) => ({
 			id: c.id,
 			parent_id: c.parent_id,
-			parent_email: emailById.get(c.parent_id) ?? null,
+			parent_email: maskParentEmail(emailById.get(c.parent_id) ?? null),
 			nickname: c.nickname,
 			age: c.age,
 			grade: c.grade,
