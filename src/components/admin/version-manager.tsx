@@ -39,6 +39,8 @@ interface Props {
   episodeId: number;
   /** 当前正在审核的 rewrite id，用于高亮 */
   currentRewriteId?: number | null;
+  /** 课堂流程上下文：隐藏「设为正式版」，避免误调用默认 home 渠道激活 */
+  classContext?: boolean;
   /** 操作后通知父组件刷新（可选） */
   onChanged?: () => void;
   /** 统一管理员请求方法（口令由父组件内存态注入，经服务端鉴权） */
@@ -56,7 +58,7 @@ const STATUS_LABEL: Record<string, string> = {
   deleted: '🗑️ 已删除',
 };
 
-export function VersionManager({ childId, episodeId, currentRewriteId, onChanged, adminFetch }: Props) {
+export function VersionManager({ childId, episodeId, currentRewriteId, classContext = false, onChanged, adminFetch }: Props) {
   const adminPost = (url: string, body?: unknown): Promise<Response> =>
     adminFetch(url, {
       method: 'POST',
@@ -195,8 +197,14 @@ export function VersionManager({ childId, episodeId, currentRewriteId, onChanged
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {/* 未上架 / 非 active 的 final：可设为正式版 */}
-                  {!isActive && !isDeleted && (
+                  {/* 课堂流程：不提供「设为正式版」，引导返回课堂推送页上架（不得调用默认 home 激活） */}
+                  {classContext && !isActive && !isDeleted && (
+                    <span className="text-xs px-2.5 py-1 rounded-lg bg-orange-50 text-[var(--color-src-primary)]">
+                      课堂定制：请返回课堂推送页面为该学生选择 Final 版本并「上架推送」
+                    </span>
+                  )}
+                  {/* 未上架 / 非 active 的 final：可设为正式版（仅家庭流程） */}
+                  {!classContext && !isActive && !isDeleted && (
                     <button
                       type="button"
                       disabled={busyId === key}

@@ -67,9 +67,28 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [bookView, setBookView] = useState<'writer' | 'workshop'>('writer');
   // 课堂推送「开始定制」→ 绘本写手预选上下文（P4-T9-1C-S5）
-  const [writerPreset, setWriterPreset] = useState<{ childId: string; episodeId: number } | null>(null);
+  const [writerPreset, setWriterPreset] = useState<{
+    childId: string;
+    episodeId: number;
+    channel?: 'home' | 'class';
+  } | null>(null);
   // 课堂推送工作台受控选中申请（跨 tab 保持现场，支持中断恢复）
   const [selectedPushRequestId, setSelectedPushRequestId] = useState<string | null>(null);
+  // P5-SAFETY：绘本写手未保存编辑标记（BookWriter 上报，tab/workshop/退出课堂守卫共用）；卸载自动复位 false
+  const [writerDirty, setWriterDirty] = useState(false);
+  // P5-SAFETY 风险 A：课堂退出信号，递增后通知 BookWriter 清空当前版本选区（技术防护，非文案提示）
+  const [writerResetSignal, setWriterResetSignal] = useState(0);
+  // P5-SAFETY 风险 B：离开绘本写手的统一守卫——有未保存修改时要求明确「取消 / 放弃并离开」
+  const confirmLeaveWriter = (): boolean => {
+    if (!writerDirty) return true;
+    return confirm(
+      '绘本编辑存在未保存的修改，离开将丢失。\n\n「取消」保留编辑并留在当前页\n「确定」放弃修改并离开',
+    );
+  };
+  const switchTab = (next: AdminTab) => {
+    if (!confirmLeaveWriter()) return;
+    setTab(next);
+  };
   const [importJson, setImportJson] = useState('');
   const [importing, setImporting] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
@@ -496,8 +515,9 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
               <PushNotificationBell
                 adminFetch={adminFetch}
                 onOpenRequest={(requestId) => {
+                  // P5-SAFETY 风险 B：跨 tab 离开前守卫未保存编辑
                   setSelectedPushRequestId(requestId);
-                  setTab('classpush');
+                  switchTab('classpush');
                 }}
               />
               <Link href="/" className="text-sm text-[var(--color-src-primary)] hover:underline">
@@ -521,7 +541,7 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
           ] as { key: AdminTab; label: string }[]).map((t) => (
             <button
               key={t.key}
-              onClick={() => setTab(t.key)}
+              onClick={() => switchTab(t.key)}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                 tab === t.key
                   ? 'bg-[var(--color-src-primary)] text-white'
@@ -544,7 +564,7 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                 selectedRequestId={selectedPushRequestId}
                 onSelectRequest={setSelectedPushRequestId}
                 onStartCustomize={(ctx) => {
-                  setWriterPreset({ episodeId: ctx.episodeId, childId: ctx.childId });
+                  setWriterPreset({ episodeId: ctx.episodeId, childId: ctx.childId, channel: ctx.channel });
                   setBookView('writer');
                   setTab('books');
                 }}
@@ -622,7 +642,7 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                               <td className="px-4 py-3 text-center">
                                 {hasLib ? (
                                   <button
-                                    onClick={() => { setSelectedChildId(r.child_id); setTab('charlib'); }}
+                                    onClick={() => { setSelectedChildId(r.child_id); switchTab('charlib'); }}
                                     className="text-[var(--color-src-secondary)] hover:underline text-xs"
                                   >
                                     查看({r.known_characters!.length}字)
@@ -916,9 +936,14 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
             {tab === 'books' && (
               <div className="space-y-6">
                 {/* View Toggle */}
-                <div className="flex gap-2 border-b border-gray-200 pb-3">
+                <div className="flex gap-2 border-b border-gray-200 pb-3 items-center">
                   <button
-                    onClick={() => setBookView('writer')}
+                    onClick={() => {
+                      // 「绘本写手」= 纯视图切换（workshop ↔ writer 往返），不改变渠道来源（Bug A 修复）。
+                      // 课堂来源由课堂推送「开始定制」显式设置；退出课堂进入家庭由下方独立的
+                      // 「退出课堂预选」动作显式触发（Bug B 修复），两者的入口与动作互不混淆。
+                      setBookView('writer');
+                    }}
                     className={`px-5 py-2 rounded-lg text-sm font-display transition-colors ${
                       bookView === 'writer'
                         ? 'bg-[var(--color-src-primary)] text-white'
@@ -928,7 +953,11 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                     ✏️ 绘本写手
                   </button>
                   <button
-                    onClick={() => setBookView('workshop')}
+                    onClick={() => {
+                      // P5-SAFETY 风险 B：切到工坊会卸载 BookWriter，先守卫未保存编辑
+                      if (!confirmLeaveWriter()) return;
+                      setBookView('workshop');
+                    }}
                     className={`px-5 py-2 rounded-lg text-sm font-display transition-colors ${
                       bookView === 'workshop'
                         ? 'bg-[var(--color-src-primary)] text-white'
@@ -937,6 +966,30 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                   >
                     🏭 绘本工坊
                   </button>
+                  {/* 课堂预选上下文下：显式「退出 → 家庭模式」入口（Bug B 修复 + P5-SAFETY 风险 A 技术防护）。
+                      独立于上方视图切换按钮，明确区分「课堂中断恢复」与「家庭新定制」：
+                      仅在课堂来源存在时出现；点击后清除 writerPreset 并递增 resetSignal →
+                      BookWriter 清空当前版本选区（VersionManager 不再渲染），家庭 Activate 入口物理消失，
+                      同时未保存编辑经 confirmLeaveWriter 保护（取消则保留原状态）。 */}
+                  {writerPreset?.channel === 'class' && (
+                    <button
+                      onClick={() => {
+                        // P5-SAFETY 风险 B：退出课堂模式同样前置未保存保护
+                        if (!confirmLeaveWriter()) return;
+                        if (
+                          confirm(
+                            '退出课堂预选，进入家庭模式？\n\n当前画面若为课堂定稿版本，将清空该版本选区（不改变其已保存的 Final 状态）；课堂绘本请返回课堂推送页面，选择 Final 版本并「上架推送」。',
+                          )
+                        ) {
+                          setWriterPreset(null);
+                          setWriterResetSignal((s) => s + 1);
+                        }
+                      }}
+                      className="ml-auto px-3 py-2 rounded-lg text-xs font-bold bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    >
+                      🏠 退出课堂预选 → 家庭模式
+                    </button>
+                  )}
                 </div>
 
                 {/* Book Writer View */}
@@ -946,6 +999,9 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                     adminFetch={adminFetch}
                     initialChildId={writerPreset?.childId}
                     initialEpisodeId={writerPreset?.episodeId}
+                    initialChannel={writerPreset?.channel}
+                    onDirtyChange={setWriterDirty}
+                    resetSignal={writerResetSignal}
                   />
                 )}
 

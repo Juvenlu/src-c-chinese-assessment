@@ -77,6 +77,8 @@ export interface CustomizeContext {
   episodeId: number;
   childId: string;
   childName: string;
+  /** 来源渠道：课堂推送流程固定为 'class'，防止误走家庭 home 激活 */
+  channel: 'home' | 'class';
 }
 
 // ==================== 纯逻辑（导出供本地测试） ====================
@@ -588,6 +590,7 @@ export function ClassPushWorkbench({ adminFetch, onStartCustomize, selectedReque
                             episodeId: selectedMasterId,
                             childId: s.child_id,
                             childName: s.nickname,
+                            channel: 'class',
                           })
                         }
                         disabled={!selectedMasterId}

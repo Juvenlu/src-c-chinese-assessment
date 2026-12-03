@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { VersionManager } from './version-manager';
 
 interface Child {
@@ -85,6 +85,25 @@ interface BookWriterProps {
    */
   initialChildId?: string;
   initialEpisodeId?: number;
+  /**
+   * 来源渠道（P4-T9-1C-S5，可选）：
+   * - 'class'：从课堂推送页「开始定制」进入 → 版本管理隐藏「设为正式版」，定稿提示引导返回课堂页上架。
+   * - 'home' / 缺省：家庭流程 → 保留既有「设为正式版」逻辑。
+   * 渠道仅由本 prop 显式驱动：课堂入口传 'class'，家庭入口传 null/undefined；
+   * 手工切换孩子/绘本集、workshop↔writer 视图切换均不改变渠道。
+   */
+  initialChannel?: 'home' | 'class';
+  /**
+   * 未保存编辑状态上报（P5-SAFETY）：组件内存在未保存的编辑修改时为 true。
+   * 父级据此对 tab / workshop / 退出课堂等外部切换施加离开确认。
+   * 组件卸载时自动回调 false，避免残留脏标记影响后续视图。
+   */
+  onDirtyChange?: (dirty: boolean) => void;
+  /**
+   * 课堂退出信号（P5-SAFETY 风险 A 技术防护）：父级递增此值即指示清空当前版本选区，
+   * 使 VersionManager 不再渲染、家庭 Activate 入口物理消失（不依赖 confirm 文案）。
+   */
+  resetSignal?: number;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -264,7 +283,20 @@ export function filterVersionsForChild(versions: RewriteVersion[], childId: stri
   return versions.filter((v) => String(v.child_id ?? '') === String(childId));
 }
 
-export function BookWriter({ childList, adminFetch, initialChildId, initialEpisodeId }: BookWriterProps) {
+export function BookWriter({
+  childList,
+  adminFetch,
+  initialChildId,
+  initialEpisodeId,
+  initialChannel,
+  onDirtyChange,
+  resetSignal,
+}: BookWriterProps) {
+  // 渠道上下文（P4-T9-1C-S5）：直接从来源 prop 派生，无异步同步窗口、无短暂错误显示。
+  // 课堂预选进入 → class；手工切换孩子/绘本集、workshop↔writer 视图切换均不改变渠道判定。
+  // 明确进入家庭流程（父级清除 writerPreset → initialChannel 变 undefined）→ 立即回落家庭。
+  const classContext = initialChannel === 'class';
+
   // Step 1: Child
   const [selectedChildId, setSelectedChildId] = useState<string>('');
   const [childLoading, setChildLoading] = useState(false);
@@ -299,6 +331,51 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
     setBulkText('');
     setBulkErrors([]);
     setBulkPreview(null);
+  };
+
+  // P5-SAFETY 风险 B（EDGE-AUDIT 修复 A + COLLAPSE 修复）：未保存编辑检测。
+  // 视为 dirty 的条件：
+  //   1. editMode 且 editedPages 相对已保存版本(pages_json)有差异；或
+  //   2. 存在已输入尚未应用的非空批量文本（bulkText.trim()）——不依赖面板开合状态，
+  //      收起面板仅隐藏输入框、保留文本，离开仍须确认，避免静默丢失。
+  // 纯空格/换行不视为有意义的输入；关闭/取消面板或应用文本后 bulkText 被清空，不产生错误 Dirty。
+  // 无修改 / 非编辑态均视为干净，避免无修改时反复弹窗。
+  const hasUnsavedEdits =
+    editMode && !!rewriteDetail &&
+    (JSON.stringify(editedPages) !== JSON.stringify(rewriteDetail.pages_json) ||
+      bulkText.trim().length > 0);
+
+  // EDGE-AUDIT 修复 B：改用 useLayoutEffect 同步上报脏标记，消除「编辑渲染提交 → effect 异步上报」之间的
+  // 时序窗口——在 paint 前完成 onDirtyChange 上报，父级守卫（tab/workshop/退出课堂）读到的是最新 Dirty 状态。
+  // 组件为 'use client'，无 SSR/Hydration 问题；onDirtyChange 为父级稳定 setter，不构成循环更新。
+  useLayoutEffect(() => {
+    onDirtyChange?.(hasUnsavedEdits);
+    return () => onDirtyChange?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasUnsavedEdits, onDirtyChange]);
+
+  // P5-SAFETY 风险 A（技术防护）：父级课堂退出信号 → 清空当前版本选区，
+  // VersionManager 因 rewriteDetail 为 null 不再渲染，家庭 Activate 入口物理消失。
+  useEffect(() => {
+    if (!resetSignal) return;
+    setSelectedChildId('');
+    setSelectedEpisode(null);
+    setEpisodePages([]);
+    setRewriteVersions([]);
+    setSelectedRewriteId(null);
+    setRewriteDetail(null);
+    setEditedPages([]);
+    setEditMode(false);
+    resetBulkPanel();
+    // 复位预选标记：此后若从课堂「开始定制」再次进入，可重新应用预选（组件未卸载场景）
+    presetChildAppliedRef.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetSignal]);
+
+  // P5-SAFETY 风险 B：组件内切换（孩子/绘本集）守卫——取消则保留状态与编辑内容
+  const confirmDiscardIfDirty = (action: string): boolean => {
+    if (!hasUnsavedEdits) return true;
+    return confirm(`当前有未保存的编辑，${action}将丢失这些修改。\n\n「取消」保留编辑\n「确定」放弃修改并继续`);
   };
 
   // Reading profile（从 admin children detail 读取）
@@ -376,6 +453,8 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
   };
 
   const handleSelectChild = (childId: string) => {
+    // P5-SAFETY 风险 B：切换孩子前保护未保存编辑（取消则保留原状态）
+    if (!confirmDiscardIfDirty('切换孩子')) return;
     setSelectedChildId(childId);
     if (childId) loadChildProfile(childId);
     // 切换孩子时清空重选状态（含批量导入面板，防止跨孩子残留）
@@ -421,6 +500,8 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
   };
 
   const handleSelectEpisode = (ep: Episode) => {
+    // P5-SAFETY 风险 B：切换绘本集前保护未保存编辑（取消则保留原状态）
+    if (!confirmDiscardIfDirty('切换绘本集')) return;
     setSelectedEpisode(ep);
     loadEpisodePages(ep);
     loadRewriteVersions(ep.id);
@@ -585,7 +666,14 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
 
   const handleFinalizeRewrite = async () => {
     if (!selectedRewriteId) return;
-    if (!confirm('确认定稿此版本？定稿后状态变为 final，仍需在下方「版本管理」设为正式版，孩子才能阅读。')) return;
+    if (
+      !confirm(
+        classContext
+          ? '确认定稿此版本？课堂流程：发布 Final 后请返回课堂推送页面，为该学生选择 Final 版本并点击「上架推送」。'
+          : '确认定稿此版本？定稿后状态变为 final，仍需在下方「版本管理」设为正式版，孩子才能阅读。',
+      )
+    )
+      return;
     try {
       const res = await adminFetch(`/api/books/writer/rewrites/${selectedRewriteId}/finalize`, {
         method: 'POST',
@@ -594,7 +682,11 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
       });
       const data = await res.json();
       if (res.ok && data && data.id && data.status === 'final') {
-        alert('已定稿。请在下方「版本管理」中设为正式版，孩子才能阅读。');
+        alert(
+          classContext
+            ? '课堂绘本已发布 Final。请返回课堂推送页面，为该学生选择 Final 版本并点击「上架推送」。'
+            : '已定稿。请在下方「版本管理」中设为正式版，孩子才能阅读。',
+        );
         setRewriteDetail(data as RewriteVersion);
         loadRewriteVersions(selectedEpisode!.id);
       } else {
@@ -867,6 +959,8 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
                         : 'hover:bg-gray-50'
                     }`}
                     onClick={() => {
+                      // P5-SAFETY 风险 B：切换版本前保护未保存编辑（取消则保留原状态与编辑内容）
+                      if (!confirmDiscardIfDirty('切换版本')) return;
                       setSelectedRewriteId(v.id);
                       setEditMode(false);
                       resetBulkPanel();
@@ -1007,6 +1101,7 @@ export function BookWriter({ childList, adminFetch, initialChildId, initialEpiso
                       childId={String(rewriteDetail.child_id)}
                       episodeId={Number(rewriteDetail.episode_id ?? selectedEpisode!.id)}
                       currentRewriteId={Number(rewriteDetail.id)}
+                      classContext={classContext}
                       adminFetch={adminFetch}
                       onChanged={() => {
                         loadRewriteVersions(selectedEpisode!.id);
