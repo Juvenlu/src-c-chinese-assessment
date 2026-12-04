@@ -184,7 +184,7 @@ function maskEmail(email: string | null | undefined): string | null {
 /**
  * 家长邮箱脱敏（admin 用户数据「家长邮箱」列专用）：
  * 仅保留用户名首字符，其余字符等量替换为 *，保留完整 @ 及域名。
- * 示例：puminran@gmail.com → p*******@gmail.com（"uminran"=7 字符 → 7 个 *）
+ * 示例：example@example.com → e******@example.com（"xample"=6 字符 → 6 个 *）
  * 单字符用户名也至少补 1 个 *，避免完整邮箱被显示。
  * 空值 / 无 @ 等异常格式安全兜底，不抛异常、不泄露原值。
  */
