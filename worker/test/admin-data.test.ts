@@ -258,9 +258,9 @@ async function main(): Promise<void> {
 		check("未测评孩子 饭饭 可见", fanfan !== undefined);
 		check("未测评孩子无伪造测评数据", xixi?.assessment_status === "not_started");
 
-		// parent_email 注入
+		// parent_email 注入（已服务端脱敏：首字符 + 固定 3 星 + 域名）
 		const yiyi = body.all_children?.find((c) => c.nickname === "依依");
-		check("parent_email 注入正确", yiyi?.parent_email === "parent.b@example.com");
+		check("parent_email 脱敏为 p***@example.com", yiyi?.parent_email === "p***@example.com");
 
 		// 排序：最新孩子在前
 		check("all_children 最新在前（依依）", body.all_children?.[0]?.nickname === "依依");
