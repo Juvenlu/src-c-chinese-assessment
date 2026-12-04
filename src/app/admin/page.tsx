@@ -764,16 +764,16 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                     <table className="w-full text-sm">
                       <thead className="bg-gray-50">
                         <tr>
-                          <th className="text-left px-4 py-3 text-gray-600">姓名</th>
-                          <th className="text-left px-4 py-3 text-gray-600">家长邮箱</th>
-                          <th className="text-left px-4 py-3 text-gray-600">所属班级</th>
-                          <th className="text-left px-4 py-3 text-gray-600">所属教师</th>
-                          <th className="text-left px-4 py-3 text-gray-600">年龄</th>
-                          <th className="text-left px-4 py-3 text-gray-600">年级</th>
-                          <th className="text-left px-4 py-3 text-gray-600">国家</th>
-                          <th className="text-left px-4 py-3 text-gray-600">语言环境</th>
-                          <th className="text-left px-4 py-3 text-gray-600">测试次数</th>
-                          <th className="text-left px-4 py-3 text-gray-600">注册时间</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">姓名</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">家长邮箱</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">所属班级</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">所属教师</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">年龄</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">年级</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">国家</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">语言环境</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">测试次数</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">注册时间</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -785,7 +785,11 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                           return (
                             <tr key={c.id} className="border-t hover:bg-gray-50">
                               <td className="px-4 py-3 font-medium">{c.nickname}</td>
-                              <td className="px-4 py-3 text-gray-600">{(c as AdminChildWithMemberships).parent_email || '—'}</td>
+                              <td className="px-4 py-3 text-gray-600">
+                                <span className="block max-w-[220px] break-all line-clamp-2 whitespace-normal leading-snug">
+                                  {(c as AdminChildWithMemberships).parent_email || '—'}
+                                </span>
+                              </td>
                               <td className="px-4 py-3">
                                 {hasMemberships ? (
                                   <div className="flex flex-col gap-0.5">
