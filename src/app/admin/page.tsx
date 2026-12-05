@@ -101,6 +101,8 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
   const [showPreview, setShowPreview] = useState(false);
 
   const [adminUsers, setAdminUsers] = useState<any[]>([]);
+  const [readingFeedback, setReadingFeedback] = useState<any[]>([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
 
   const adminFetch = (url: string, options: RequestInit = {}) => {
     return fetch(url, {
@@ -154,6 +156,26 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // 阅读反馈（READING-FEEDBACK-V2）：users tab 激活时拉取已完成绘本阅读记录+反馈
+  const loadReadingFeedback = useCallback(async () => {
+    setFeedbackLoading(true);
+    try {
+      const res = await adminFetch('/api/admin/reading-feedback');
+      const body = await res.json();
+      if (body && Array.isArray(body.data)) setReadingFeedback(body.data);
+      else setReadingFeedback([]);
+    } catch (err) {
+      console.error(err);
+      setReadingFeedback([]);
+    } finally {
+      setFeedbackLoading(false);
+    }
+  }, [adminPassword]);
+
+  useEffect(() => {
+    if (tab === 'users') loadReadingFeedback();
+  }, [tab, loadReadingFeedback]);
 
   useEffect(() => {
     if (tab === 'books') {
@@ -656,6 +678,104 @@ function AdminContent({ adminPassword }: { adminPassword: string }) {
                             </tr>
                           );
                         })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* 阅读反馈（READING-FEEDBACK-V2）：已完成绘本阅读记录 + 反馈，只读展示 */}
+                <div className="mt-6 bg-white rounded-xl shadow-sm overflow-hidden">
+                  <div className="flex justify-between items-center px-4 py-3 border-b bg-gray-50">
+                    <h3 className="text-sm font-semibold text-gray-700">阅读反馈</h3>
+                    <span className="text-xs text-gray-500">
+                      {feedbackLoading
+                        ? '加载中…'
+                        : `已完成 ${readingFeedback.length} 本 · 已反馈 ${readingFeedback.filter((f) => f.feedback_submitted).length} 本`}
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">孩子昵称</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">绘本名称</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">SRC 等级</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">来源</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">完成日期</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">难易程度</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">喜爱程度</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">反馈提交时间</th>
+                          <th className="text-left px-4 py-3 text-gray-600 whitespace-nowrap">反馈状态</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {readingFeedback.length === 0 ? (
+                          <tr>
+                            <td colSpan={9} className="px-4 py-8 text-center text-gray-400">
+                              {feedbackLoading ? '正在加载阅读反馈…' : '暂无已完成绘本的阅读反馈'}
+                            </td>
+                          </tr>
+                        ) : (
+                          readingFeedback.map((fb) => {
+                            const difficultyText =
+                              fb.difficulty === 'easy' ? '有点简单' :
+                              fb.difficulty === 'just_right' ? '刚刚好' :
+                              fb.difficulty === 'hard' ? '有点难' : '未填写';
+                            const interestText =
+                              fb.interest === 'like' ? '喜欢' :
+                              fb.interest === 'neutral' ? '一般' :
+                              fb.interest === 'dislike' ? '不喜欢' : '未填写';
+                            const channelText = fb.channel === 'class' ? '课堂' : fb.channel === 'home' ? '家庭' : (fb.channel || '—');
+                            const bookName = fb.series_name
+                              ? `${fb.series_name}·${fb.episode_title || ''}`
+                              : (fb.episode_title || `绘本 #${fb.custom_book_id}`);
+                            return (
+                              <tr key={fb.record_id} className="border-t hover:bg-gray-50">
+                                <td className="px-4 py-3 font-medium">{fb.child_nickname || fb.child_id || '—'}</td>
+                                <td className="px-4 py-3 text-gray-700">
+                                  <span className="block max-w-[260px]">{bookName}</span>
+                                </td>
+                                <td className="px-4 py-3 text-gray-600">{fb.level_tier || '—'}</td>
+                                <td className="px-4 py-3 text-gray-600">{channelText}</td>
+                                <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
+                                  {fb.completed_at ? new Date(fb.completed_at).toLocaleDateString('zh-CN') : '—'}
+                                </td>
+                                <td className="px-4 py-3">
+                                  {fb.feedback_submitted ? (
+                                    fb.difficulty
+                                      ? <span className="text-gray-700">{difficultyText}</span>
+                                      : <span className="text-gray-400">未填写</span>
+                                  ) : (
+                                    <span className="text-gray-400">—</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3">
+                                  {fb.feedback_submitted ? (
+                                    fb.interest
+                                      ? <span className="text-gray-700">{interestText}</span>
+                                      : <span className="text-gray-400">未填写</span>
+                                  ) : (
+                                    <span className="text-gray-400">—</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
+                                  {fb.feedback_created_at ? new Date(fb.feedback_created_at).toLocaleString('zh-CN') : '—'}
+                                </td>
+                                <td className="px-4 py-3">
+                                  {fb.feedback_submitted ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-[var(--color-src-secondary)]/10 text-[var(--color-src-secondary)]">
+                                      已反馈
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-500">
+                                      未反馈
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
                       </tbody>
                     </table>
                   </div>

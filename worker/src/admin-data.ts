@@ -1,10 +1,11 @@
 /**
- * Admin Data — D1 只读数据端点（测试结果 / 用户数据）
+ * Admin Data — D1 只读数据端点（测试结果 / 用户数据 / 阅读反馈）
  *
- * GET /v1/admin/results — 全部测试结果（按 completed_at DESC）
- * GET /v1/admin/users   — 家长列表 + 全量孩子（all_children 含 parent_email）
+ * GET /v1/admin/results          — 全部测试结果（按 completed_at DESC）
+ * GET /v1/admin/users            — 家长列表 + 全量孩子（all_children 含 parent_email）
+ * GET /v1/admin/reading-feedback — 全部已完成绘本阅读记录 + 阅读反馈（LEFT JOIN）
  *
- * 背景（SRC-ADMIN-BUG-01/02）：
+ * 背景（SRC-ADMIN-BUG-01/02 / READING-FEEDBACK-V2）：
  *   admin results/users 原直连已弃用的 Supabase 旧库，导致 A02/A03/A04 后台
  *   数据停在新旧分界点。本模块将该数据源迁移到唯一 Production 权威库 D1，
  *   复用既有 x-admin-password 常量时间鉴权，不降低安全标准。
@@ -301,6 +302,102 @@ export async function handleV1AdminUsers(
 		return jsonResponse({ users: parents, all_children: allChildren });
 	} catch (error) {
 		console.error("[admin-data] users query error:", error);
+		return jsonResponse({ error: "Internal server error" }, 500);
+	}
+}
+
+// ===== GET /v1/admin/reading-feedback =====
+
+interface ReadingFeedbackRow {
+	record_id: number;
+	child_id: string;
+	child_nickname: string;
+	custom_book_id: number;
+	channel: string | null;
+	level_tier: string | null;
+	episode_id: number;
+	series_name: string | null;
+	episode_title: string | null;
+	completed_at: number | null;
+	feedback_id: number | null;
+	interest: string | null;
+	difficulty: string | null;
+	feedback_created_at: number | null;
+	feedback_updated_at: number | null;
+}
+
+/**
+ * Admin 阅读反馈 — 全部已完成绘本的阅读记录 + 反馈（D1 权威数据）。
+ *
+ * 完成判定：仅以 reading_records.completed=1 为权威（两阶段末页完成协议的
+ * 服务端持久化状态），绝不依据 pages_read 是否达到末页推断完成；未持久化
+ * 完成事件的新记录不会被认定已完成。
+ *
+ * 反馈关联：reading_feedback UNIQUE(child_id, custom_book_id)，LEFT JOIN
+ * 以该二元组匹配；无反馈行 → feedback_submitted=false（「未反馈」），
+ * 字段不填默认值，interest/difficulty 为 null 即「未填写」。
+ *
+ * 每次返回所有（含历史及未来新增）已完成绘本，不因缺少反馈而过滤。
+ * 不修改任何历史数据；custom_books / book_episodes 状态仅展示，不推断。
+ */
+export async function handleV1AdminReadingFeedback(
+	request: Request,
+	env: Env,
+): Promise<Response> {
+	if (!verifyAdminPassword(request, env)) {
+		return jsonResponse({ error: "Unauthorized" }, 401);
+	}
+
+	try {
+		const res = await env.DB.prepare(
+			`SELECT rr.id        AS record_id,
+			        rr.child_id,
+			        c.nickname  AS child_nickname,
+			        rr.custom_book_id,
+			        cb.channel  AS channel,
+			        cb.level_tier,
+			        be.id       AS episode_id,
+			        be.series_name,
+			        be.episode_title,
+			        rr.end_time AS completed_at,
+			        f.id        AS feedback_id,
+			        f.interest,
+			        f.difficulty,
+			        f.created_at      AS feedback_created_at,
+			        f.updated_at      AS feedback_updated_at
+			   FROM reading_records rr
+			   JOIN children c      ON c.id  = rr.child_id
+			   JOIN custom_books cb ON cb.id = rr.custom_book_id
+			   JOIN book_episodes be ON be.id = cb.episode_id
+			   LEFT JOIN reading_feedback f
+			          ON f.child_id = rr.child_id
+			         AND f.custom_book_id = rr.custom_book_id
+			  WHERE rr.completed = 1
+			  ORDER BY rr.end_time DESC`
+		).bind().all<ReadingFeedbackRow>();
+
+		const rows = res.results ?? [];
+		const data = rows.map((r) => ({
+			record_id: r.record_id,
+			child_id: r.child_id,
+			child_nickname: r.child_nickname,
+			custom_book_id: r.custom_book_id,
+			channel: r.channel,
+			level_tier: r.level_tier,
+			episode_id: r.episode_id,
+			series_name: r.series_name,
+			episode_title: r.episode_title,
+			completed_at: toIso(r.completed_at),
+			feedback_submitted: r.feedback_id !== null,
+			interest: r.interest,
+			difficulty: r.difficulty,
+			feedback_created_at: toIso(r.feedback_created_at),
+			feedback_updated_at: toIso(r.feedback_updated_at),
+		}));
+
+		return jsonResponse({ success: true, data });
+	} catch (error) {
+		console.error("[admin-data] reading-feedback query error:", error);
 		return jsonResponse({ error: "Internal server error" }, 500);
 	}
 }
