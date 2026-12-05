@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { COUNTRY_OPTIONS, COUNTRY_OTHER, isKnownCountry } from "@/lib/countries";
 import { AppHeader } from "@/components/AppHeader";
 import { Settings, User, Lock, Save, Eye, EyeOff, Mail } from "lucide-react";
 
@@ -25,8 +26,12 @@ export default function SettingsPage() {
   const [age, setAge] = useState(7);
   const [grade, setGrade] = useState("Grade 1");
   const [country, setCountry] = useState("Canada");
+  const [countryOther, setCountryOther] = useState("");
   const [homeLanguage, setHomeLanguage] = useState("");
   const [homeLanguageOther, setHomeLanguageOther] = useState("");
+
+  // 记录历史 country 未随选项变化前的原始值，用于兼容回显
+  const originalCountryRef = useRef<string | null>(null);
 
   // 密码
   const [currentPassword, setCurrentPassword] = useState("");
@@ -47,7 +52,16 @@ export default function SettingsPage() {
       setNickname(activeChild.nickname || "");
       setAge(activeChild.age || 7);
       setGrade(activeChild.grade || "Grade 1");
-      setCountry(activeChild.country || "Canada");
+      // 国家回显：已收录选项直接选中；历史自定义值（如「美国」）→ Other + 预填原值
+      const stored = activeChild.country || "";
+      originalCountryRef.current = stored;
+      if (isKnownCountry(stored)) {
+        setCountry(stored);
+        setCountryOther("");
+      } else {
+        setCountry(COUNTRY_OTHER);
+        setCountryOther(stored);
+      }
       setHomeLanguage(activeChild.home_language || "");
       setHomeLanguageOther(activeChild.home_language_other || "");
     }
@@ -69,7 +83,6 @@ export default function SettingsPage() {
     "Grade 11",
     "Grade 12",
   ];
-  const countryOptions = ["Canada", "USA", "UK", "Australia", "Singapore", "Hong Kong", "Other"];
   const languageOptions = [
     { value: "", label: "请选择（选填）" },
     { value: "chinese", label: "中文为主" },
@@ -80,6 +93,31 @@ export default function SettingsPage() {
 
   const handleSaveChild = async () => {
     if (!activeChild) return;
+
+    // 国家/地区解析：Other 需填写具体名称；历史 Other 且未主动修改时保留原值不强制补填
+    let finalCountry: string;
+    if (country === COUNTRY_OTHER) {
+      const custom = (countryOther || "").trim();
+      if (custom) {
+        if (custom.length > 60) {
+          setMessage({ type: "error", text: "国家或地区名称不能超过60个字符" });
+          return;
+        }
+        finalCountry = custom;
+      } else {
+        const original = originalCountryRef.current ?? "";
+        if (original && original !== COUNTRY_OTHER) {
+          // 用户主动选择 Other 但未填写 → 拒绝，防止误覆盖
+          setMessage({ type: "error", text: "请填写国家或地区" });
+          return;
+        }
+        // 历史 country = Other 且未主动修改 → 原样保留
+        finalCountry = original || COUNTRY_OTHER;
+      }
+    } else {
+      finalCountry = country;
+    }
+
     setSaving(true);
     setMessage(null);
     try {
@@ -89,7 +127,7 @@ export default function SettingsPage() {
           nickname,
           age,
           grade,
-          country,
+          country: finalCountry,
           home_language: homeLanguage || null,
           home_language_other: homeLanguage === "other" ? homeLanguageOther : null,
         }),
@@ -257,15 +295,31 @@ export default function SettingsPage() {
               </label>
               <select
                 value={country}
-                onChange={(e) => setCountry(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setCountry(v);
+                  // 用户主动选择 Other：清空预填的旧自定义值，防止意外恢复并覆盖本次选择
+                  if (v === COUNTRY_OTHER) {
+                    setCountryOther("");
+                  }
+                }}
                 className="w-full rounded-xl border border-border bg-background px-4 py-3 text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
-                {countryOptions.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
+                {COUNTRY_OPTIONS.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
                   </option>
                 ))}
               </select>
+              {country === COUNTRY_OTHER && (
+                <input
+                  type="text"
+                  value={countryOther}
+                  onChange={(e) => setCountryOther(e.target.value)}
+                  className="mt-3 w-full rounded-xl border border-border bg-background px-4 py-3 text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="请填写国家或地区"
+                />
+              )}
             </div>
 
             <div>

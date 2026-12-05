@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import { COUNTRY_OPTIONS, COUNTRY_OTHER, resolveCountry } from '@/lib/countries';
 
 // ==================== 常量 ====================
 const AGE_OPTIONS = Array.from({ length: 12 }, (_, i) => i + 5); // 5-16岁
@@ -21,7 +22,6 @@ const GRADE_OPTIONS = [
   'Grade 11',
   'Grade 12',
 ];
-const COUNTRY_OPTIONS = ['Canada', 'USA', 'Other'];
 const LANGUAGE_OPTIONS = [
   { value: 'chinese_primary', label: '中文为主' },
   { value: 'bilingual', label: '中英双语' },
@@ -52,7 +52,8 @@ export default function SignupPage() {
   const [nickname, setNickname] = useState('');
   const [age, setAge] = useState('7');
   const [grade, setGrade] = useState('Grade 1');
-  const [country, setCountry] = useState('Other');
+  const [country, setCountry] = useState('Canada');
+  const [countryOther, setCountryOther] = useState('');
   const [homeLanguage, setHomeLanguage] = useState('');
   const [homeLanguageOther, setHomeLanguageOther] = useState('');
 
@@ -106,6 +107,11 @@ export default function SignupPage() {
   const handleSignup = async () => {
     setError('');
 
+    // 国家/地区：Other 需填写具体名称
+    const finalCountry = resolveCountry(country, countryOther);
+    if (!finalCountry) { setError('请填写国家或地区'); return; }
+    if (country === COUNTRY_OTHER && finalCountry.length > 60) { setError('国家或地区名称不能超过60个字符'); return; }
+
     // 基础校验
     if (!email.trim()) { setError('请输入邮箱地址'); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError('请输入有效的邮箱地址'); return; }
@@ -122,7 +128,7 @@ export default function SignupPage() {
         nickname: nickname.trim(),
         age: parseInt(age, 10),
         grade,
-        country,
+        country: finalCountry,
         home_language: homeLanguage || undefined,
         home_language_other: homeLanguage === 'other' ? homeLanguageOther : undefined,
         guest_session_id: guestSessionId || undefined,
@@ -150,6 +156,12 @@ export default function SignupPage() {
   // ==================== 已有账户→登录 ====================
   const handleExistingAccountLogin = async () => {
     setError('');
+
+    // 国家/地区：Other 需填写具体名称（如无孩子则用表单数据创建）
+    const finalCountry = resolveCountry(country, countryOther);
+    if (!finalCountry) { setError('请填写国家或地区'); return; }
+    if (country === COUNTRY_OTHER && finalCountry.length > 60) { setError('国家或地区名称不能超过60个字符'); return; }
+
     if (!password) { setError('请输入密码'); return; }
 
     setIsSubmitting(true);
@@ -168,7 +180,7 @@ export default function SignupPage() {
           nickname: nickname.trim(),
           age: parseInt(age, 10),
           grade,
-          country,
+          country: finalCountry,
           home_language: homeLanguage || undefined,
           home_language_other: homeLanguage === 'other' ? homeLanguageOther : undefined,
           guest_session_id: guestSessionId || undefined,
@@ -226,12 +238,19 @@ export default function SignupPage() {
   // ==================== 添加新孩子 ====================
   const handleAddNewChild = async () => {
     try {
+      setError('');
+
+      // 国家/地区：Other 需填写具体名称
+      const finalCountry = resolveCountry(country, countryOther);
+      if (!finalCountry) { setError('请填写国家或地区'); return; }
+      if (country === COUNTRY_OTHER && finalCountry.length > 60) { setError('国家或地区名称不能超过60个字符'); return; }
+
       setIsSubmitting(true);
       const childResult = await createChild({
         nickname: nickname.trim(),
         age: parseInt(age, 10),
         grade,
-        country,
+        country: finalCountry,
         home_language: homeLanguage || undefined,
         home_language_other: homeLanguage === 'other' ? homeLanguageOther : undefined,
         guest_session_id: guestSessionId || undefined,
@@ -282,6 +301,7 @@ export default function SignupPage() {
               age={age} setAge={setAge}
               grade={grade} setGrade={setGrade}
               country={country} setCountry={setCountry}
+              countryOther={countryOther} setCountryOther={setCountryOther}
               homeLanguage={homeLanguage} setHomeLanguage={setHomeLanguage}
               homeLanguageOther={homeLanguageOther} setHomeLanguageOther={setHomeLanguageOther}
               error={error}
@@ -342,6 +362,7 @@ function SignupForm(props: {
   age: string; setAge: (v: string) => void;
   grade: string; setGrade: (v: string) => void;
   country: string; setCountry: (v: string) => void;
+  countryOther: string; setCountryOther: (v: string) => void;
   homeLanguage: string; setHomeLanguage: (v: string) => void;
   homeLanguageOther: string; setHomeLanguageOther: (v: string) => void;
   error: string;
@@ -356,7 +377,7 @@ function SignupForm(props: {
     showConfirmPassword, setShowConfirmPassword,
     passwordMatch,
     nickname, setNickname, age, setAge, grade, setGrade,
-    country, setCountry,
+    country, setCountry, countryOther, setCountryOther,
     homeLanguage, setHomeLanguage,
     homeLanguageOther, setHomeLanguageOther,
     error, isSubmitting, onSubmit,
@@ -496,9 +517,18 @@ function SignupForm(props: {
           className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-orange-400 focus:outline-none transition-colors bg-white"
         >
           {COUNTRY_OPTIONS.map(c => (
-            <option key={c} value={c}>{c}</option>
+            <option key={c.value} value={c.value}>{c.label}</option>
           ))}
         </select>
+        {country === COUNTRY_OTHER && (
+          <input
+            type="text"
+            value={countryOther}
+            onChange={(e) => setCountryOther(e.target.value)}
+            placeholder="请填写国家或地区"
+            className="w-full mt-2 px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:border-orange-400 focus:outline-none transition-colors text-sm"
+          />
+        )}
       </div>
 
       {/* 语言环境 */}

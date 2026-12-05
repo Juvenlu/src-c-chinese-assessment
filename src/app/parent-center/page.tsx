@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
+import { COUNTRY_OPTIONS, COUNTRY_OTHER, resolveCountry } from "@/lib/countries";
 import { AppHeader } from "@/components/AppHeader";
 import { Users, Plus, TrendingUp, BookOpen, Calendar, ChevronRight } from "lucide-react";
 
@@ -221,6 +222,7 @@ function AddChildForm({ onClose, onAdded }: { onClose: () => void; onAdded: () =
   const [age, setAge] = useState(6);
   const [grade, setGrade] = useState("Kindergarten");
   const [country, setCountry] = useState("Canada");
+  const [countryOther, setCountryOther] = useState("");
   const [homeLanguage, setHomeLanguage] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -240,6 +242,15 @@ function AddChildForm({ onClose, onAdded }: { onClose: () => void; onAdded: () =
       setError("请输入孩子昵称");
       return;
     }
+    const finalCountry = resolveCountry(country, countryOther);
+    if (!finalCountry) {
+      setError("请填写国家或地区");
+      return;
+    }
+    if (country === COUNTRY_OTHER && finalCountry.length > 60) {
+      setError("国家或地区名称不能超过60个字符");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -249,7 +260,7 @@ function AddChildForm({ onClose, onAdded }: { onClose: () => void; onAdded: () =
           nickname: nickname.trim(),
           age,
           grade,
-          country,
+          country: finalCountry,
           home_language: homeLanguage || null,
         }),
       });
@@ -322,10 +333,19 @@ function AddChildForm({ onClose, onAdded }: { onClose: () => void; onAdded: () =
             onChange={(e) => setCountry(e.target.value)}
             className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm focus:border-primary focus:outline-none"
           >
-            {["Canada", "USA", "UK", "Australia", "Singapore", "Hong Kong", "Other"].map((c) => (
-              <option key={c} value={c}>{c}</option>
+            {COUNTRY_OPTIONS.map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
             ))}
           </select>
+          {country === COUNTRY_OTHER && (
+            <input
+              type="text"
+              value={countryOther}
+              onChange={(e) => setCountryOther(e.target.value)}
+              placeholder="请填写国家或地区"
+              className="mt-2 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm focus:border-primary focus:outline-none"
+            />
+          )}
         </div>
       </div>
       <button
