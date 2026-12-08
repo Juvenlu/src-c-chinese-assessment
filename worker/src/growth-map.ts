@@ -69,6 +69,7 @@ export interface GrowthMapData {
 	};
 	nextLevel?: Level | null;
 	quickConfidence?: 'high' | 'medium' | 'low';
+	quick_completed_at?: number | null;
 	quick_word_level_l?: number;
 	quick_word_level_u?: number;
 	quick_char_level?: number;
@@ -384,6 +385,7 @@ export async function calculateGrowthMap(childId: string, env: Env): Promise<Gro
 		},
 		nextLevel,
 		quickConfidence: (latestQuick?.confidence as 'high' | 'medium' | 'low' | undefined),
+		quick_completed_at: latestQuick?.completed_at ?? null,
 		quick_word_level_l: latestQuick?.word_level_l ?? undefined,
 		quick_word_level_u: latestQuick?.word_level_u ?? undefined,
 		quick_char_level: latestQuick?.character_level_l ?? undefined,

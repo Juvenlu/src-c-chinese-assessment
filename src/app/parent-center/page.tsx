@@ -27,18 +27,24 @@ export default function ParentCenterPage() {
     }
   }, [loading, user, router]);
 
-  // 加载每个孩子的最新测试结果
+  // 加载每个孩子的最新成长数据（Quick 测评摘要）
+  // 仅展示有 Quick 记录的测评摘要，无 Quick 记录的孩子不显示
   useEffect(() => {
     if (!children || children.length === 0) return;
     children.forEach((kid) => {
-      authFetch(`/api/quick-results?child_id=${kid.id}`)
+      authFetch(`/api/growth-map?child_id=${kid.id}`)
         .then((r) => r.json())
         .then((data) => {
-          if (data.results && data.results.length > 0) {
-            setChildResults((prev) => ({ ...prev, [kid.id]: data.results[0] }));
+          // growth-map 返回 { success, data }，data.assessmentType === 'quick'
+          // 表示该孩子只完成了快速测评（无正式测试），此时 quick 摘要即为当前水平
+          if (data.success && data.data && data.data.assessmentType === "quick") {
+            setChildResults((prev) => ({ ...prev, [kid.id]: data.data }));
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          // 记录错误但不向用户泄露内部信息；卡片保持无 Quick 摘要的优雅降级
+          console.error(`[parent-center] 获取孩子 ${kid.id} 成长数据失败:`, err);
+        });
     });
   }, [children, authFetch]);
 
@@ -139,10 +145,14 @@ export default function ParentCenterPage() {
           ) : (
             children.map((child) => {
               const result = childResults[child.id];
-              const readingBase = result?.reading_base || null;
-              const confidence = result?.confidence || null;
-              const testDate = result?.created_at
-                ? new Date(result.created_at).toLocaleDateString("zh-CN")
+              // growth-map 的 recommended_test_level 为 SRC 等级字符串（如 "SRC300"），
+              // 且该值由 Quick reading_base 推导（有 Quick 记录时，评估优先取 reading_base）
+              const readingBase = result?.recommended_test_level
+                ? parseInt(result.recommended_test_level.replace("SRC", ""), 10)
+                : null;
+              const confidence = result?.quickConfidence || null;
+              const testDate = result?.quick_completed_at
+                ? new Date(result.quick_completed_at * 1000).toLocaleDateString("zh-CN")
                 : null;
 
               return (
