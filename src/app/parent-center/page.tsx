@@ -150,7 +150,6 @@ export default function ParentCenterPage() {
               const readingBase = result?.recommended_test_level
                 ? parseInt(result.recommended_test_level.replace("SRC", ""), 10)
                 : null;
-              const confidence = result?.quickConfidence || null;
               const testDate = result?.quick_completed_at
                 ? new Date(result.quick_completed_at * 1000).toLocaleDateString("zh-CN")
                 : null;
@@ -184,12 +183,8 @@ export default function ParentCenterPage() {
                       {readingBase && (
                         <span className="flex items-center gap-1">
                           <TrendingUp className="h-3 w-3" style={{ color: "var(--color-secondary)" }} />
-                          SRC{readingBase}
-                          {confidence && (
-                            <span className="text-[10px] text-muted-foreground">
-                              · 置信度{confidence === "high" ? "高" : confidence === "medium" ? "中" : "低"}
-                            </span>
-                          )}
+                          中文识字：SRC{readingBase}
+                          <span className="text-[10px] text-muted-foreground">· 快速测评</span>
                         </span>
                       )}
                       {testDate && (
