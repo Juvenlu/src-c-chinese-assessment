@@ -64,7 +64,6 @@ export default function HubPage() {
   const wordLevelNum = hasFormal ? (formalResult?.stable_vocab_count ?? 0) : quickWordLevelNum;
 
   const readingBase = latestResult?.reading_base || 100;
-  const confidence = latestResult?.confidence || "high";
 
   // 今日故事：当前孩子最新 active Custom Book（Worker→D1）
   const [todayStory, setTodayStory] = useState<{
@@ -505,7 +504,6 @@ export default function HubPage() {
                 </div>
                 <div className="text-right text-xs text-muted-foreground">
                   <p>独立阅读起点</p>
-                  <p>置信度：{confidence === "high" ? "高" : confidence === "medium" ? "中" : "低"}</p>
                 </div>
               </div>
             </div>

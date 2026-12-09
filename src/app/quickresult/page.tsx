@@ -18,7 +18,6 @@ import {
   Home,
   ChevronRight,
   Award,
-  BarChart3,
 } from 'lucide-react';
 
 const STORAGE_KEY = 'src_quick_test_results_v2';
@@ -62,9 +61,6 @@ export default function QuickResultPage() {
       </div>
     );
   }
-
-  const confLabel = { high: '高', medium: '中', low: '低' }[result.confidence];
-  const confColor = { high: 'text-green-600 bg-green-50 border-green-200', medium: 'text-yellow-600 bg-yellow-50 border-yellow-200', low: 'text-orange-600 bg-orange-50 border-orange-200' }[result.confidence];
 
   const tips = generateLearningRecommendation(result);
   const charGap = Math.abs(getLevelIndex(result.characterLevel) - getLevelIndex(result.wordLevel));
@@ -110,10 +106,6 @@ export default function QuickResultPage() {
             </div>
             <div className="text-base text-muted-foreground mb-3">
               基于字词识别能力的综合估算
-            </div>
-            <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium border ${confColor}`}>
-              <BarChart3 size={14} />
-              置信度：{confLabel}
             </div>
           </div>
         </div>

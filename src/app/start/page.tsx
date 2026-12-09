@@ -70,19 +70,11 @@ export default function StartPage() {
   const charLevel = latestResult?.character_level_u ? `SRC${latestResult.character_level_u}` : 'SRC100';
   const wordLevel = latestResult?.word_level_u ? `SRC${latestResult.word_level_u}` : 'SRC100';
   const recLevel = readingBase;
-  const confidence = latestResult?.confidence || 'medium';
   const recDesc = `${readingBase}左右`;
   const baseDesc = LEVEL_DESC[readingBase]?.title;
   const levelInfo = LEVEL_DESC[readingBase] || LEVEL_DESC.SRC100;
   const baseCharCount = LEVEL_CHAR_COUNT[readingBase] || 100;
   const progressPercent = Math.min(100, Math.round((baseCharCount / 813) * 100));
-
-  const confidenceMap: Record<string, { label: string; color: string }> = {
-    high: { label: '高', color: 'bg-green-100 text-green-700 border-green-200' },
-    medium: { label: '中', color: 'bg-amber-100 text-amber-700 border-amber-200' },
-    low: { label: '参考值', color: 'bg-orange-100 text-orange-700 border-orange-200' },
-  };
-  const confInfo = confidenceMap[confidence] || confidenceMap.medium;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-orange-50/50 via-amber-50/30 to-background pb-16">
@@ -172,14 +164,6 @@ export default function StartPage() {
                   </p>
                 </div>
               </div>
-            </div>
-
-            {/* 置信度 */}
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">测评置信度</span>
-              <Badge variant="outline" className={confInfo.color}>
-                {confInfo.label}
-              </Badge>
             </div>
           </CardContent>
         </Card>
