@@ -18,6 +18,7 @@ interface Episode {
   episode_title: string;
   page_count: number;
   status: string;
+  cover_image_url?: string | null;
 }
 
 interface EpisodePage {
@@ -850,22 +851,42 @@ export function BookWriter({
           {episodes.map((ep) => (
             <div
               key={ep.id}
-              className={`border rounded-lg p-4 cursor-pointer transition-all ${
+              className={`border rounded-lg p-3 cursor-pointer transition-all flex gap-3 ${
                 selectedEpisode?.id === ep.id
                   ? 'border-[var(--color-src-primary)] bg-orange-50'
                   : 'hover:bg-gray-50'
               }`}
               onClick={() => handleSelectEpisode(ep)}
             >
-              <div className="font-bold">{ep.series_name} · 第{ep.episode_number}集</div>
-              <div className="text-sm text-gray-500 mt-1">{ep.episode_title}</div>
-              <div className="text-xs text-gray-400 mt-2">{ep.page_count} 页 · {ep.status}</div>
-              {/* 历史推送提示：该孩子已收到同一 Master（任意 status/channel 均提示） */}
-              {readingProfile?.book_history?.books?.some((b: BookHistoryItem) => Number(b.episode_id) === Number(ep.id)) && (
-                <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-xs">
-                  已推送过
-                </div>
-              )}
+              {/* 封面缩略图：原始比例缩略（object-contain 不裁切），无封面/加载失败时显示中性占位 */}
+              <div className="flex-shrink-0 w-16 h-20 rounded-md overflow-hidden bg-gray-100 border border-gray-200">
+                {ep.cover_image_url ? (
+                  <img
+                    src={ep.cover_image_url}
+                    alt={`${ep.episode_title}封面`}
+                    className="w-full h-full object-contain"
+                    loading="lazy"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-gray-300 text-xs">
+                    无封面
+                  </div>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="font-bold">{ep.series_name} · 第{ep.episode_number}集</div>
+                <div className="text-sm text-gray-500 mt-1">{ep.episode_title}</div>
+                <div className="text-xs text-gray-400 mt-2">{ep.page_count} 页 · {ep.status}</div>
+                {/* 历史推送提示：该孩子已收到同一 Master（任意 status/channel 均提示） */}
+                {readingProfile?.book_history?.books?.some((b: BookHistoryItem) => Number(b.episode_id) === Number(ep.id)) && (
+                  <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-xs">
+                    已推送过
+                  </div>
+                )}
+              </div>
             </div>
           ))}
           {episodes.length === 0 && <div className="text-gray-500 col-span-3">暂无绘本集</div>}

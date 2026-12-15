@@ -72,9 +72,12 @@ export default function HubPage() {
     level: string;
     pages: string;
     coverColor: string;
+    cover_image_url?: string | null;
     isNew: boolean;
   } | null>(null);
   const [todayStoryLoading, setTodayStoryLoading] = useState(true);
+  // 今日故事封面加载失败标记（失败时回退到色块 + BookOpen 图标）
+  const [todayStoryCoverFailed, setTodayStoryCoverFailed] = useState(false);
   // 今日故事请求失败（区分“真实空列表”与“API 错误”，不得把失败当成无绘本）
   const [todayStoryError, setTodayStoryError] = useState(false);
   // 今日故事空状态时跳转到绘本图书馆（带 childId）
@@ -95,6 +98,7 @@ export default function HubPage() {
     setTodayStory(null);
     setTodayStoryError(false);
     setTodayStoryLoading(true);
+    setTodayStoryCoverFailed(false);
     // 走 Worker→D1 的 Custom Book 列表（服务端做登录态 + 孩子归属校验，
     // child_id 经归属校验，不信任客户端）。active 过滤 + created_at DESC 已在服务端完成。
     authFetch(`/api/books/custom?child_id=${activeChild.id}`)
@@ -112,7 +116,12 @@ export default function HubPage() {
           level_tier?: string | null;
           target_level?: string | null;
           is_new?: boolean;
-          episodes?: { series_name?: string | null; episode_title?: string | null; episode_number?: number | null };
+          episodes?: {
+            series_name?: string | null;
+            episode_title?: string | null;
+            episode_number?: number | null;
+            cover_image_url?: string | null;
+          };
         }> = Array.isArray(body.data) ? body.data : [];
         if (books.length > 0) {
           // 服务端已 created_at DESC；仍不假设顺序，显式取首条最新记录
@@ -127,6 +136,7 @@ export default function HubPage() {
             level: latest.target_level || latest.level_tier || readingBaseLevel,
             pages: "约10页",
             coverColor: "#FFE66D",
+            cover_image_url: latest.episodes?.cover_image_url ?? null,
             // “新”标签：直接采用后端 is_new（pushed_at非空且未首看），缺失按 false 处理
             isNew: latest.is_new === true,
           });
@@ -141,6 +151,7 @@ export default function HubPage() {
             level: readingBaseLevel,
             pages: "即将开始",
             coverColor: "#FFE66D",
+            cover_image_url: null,
             isNew: false,
           });
           setTodayStoryHref(bookSelectHref);
@@ -216,11 +227,19 @@ export default function HubPage() {
             className="group relative overflow-hidden rounded-3xl border border-border bg-card p-6 transition-all hover:scale-[1.02] hover:shadow-lg"
           >
             <div
-              className="mb-4 flex h-32 w-full items-center justify-center rounded-2xl"
+              className="mb-4 flex h-32 w-full items-center justify-center overflow-hidden rounded-2xl"
               style={{ backgroundColor: todayStory ? `${todayStory.coverColor}33` : "#FFE66D33" }}
             >
               {todayStoryLoading ? (
                 <div className="h-6 w-24 animate-pulse rounded bg-muted" />
+              ) : todayStory?.cover_image_url && !todayStoryCoverFailed ? (
+                // 有真实封面：优先显示（保持原始比例，不裁切）；加载失败自动回退到色块 + 图标
+                <img
+                  src={todayStory.cover_image_url}
+                  alt={todayStory.title}
+                  className="h-full w-full object-contain"
+                  onError={() => setTodayStoryCoverFailed(true)}
+                />
               ) : (
                 <BookOpen
                   className="h-12 w-12"
