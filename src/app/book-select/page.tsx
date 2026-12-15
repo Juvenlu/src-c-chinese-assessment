@@ -66,17 +66,37 @@ function BookSelectContent() {
                   href={`/book/${book.id}`}
                   className="block border rounded-xl p-4 hover:shadow-md transition"
                 >
-                  <div className="font-bold flex items-center gap-2">
-                    {book.episodes?.series_name} 第{book.episodes?.episode_number}集
-                    {book.is_new === true && (
-                      <span className="text-xs bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full">
-                        新
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-sm text-gray-500">{book.episodes?.episode_title}</div>
-                  <div className="text-xs text-gray-400 mt-1">
-                    {book.level_tier} · {new Date(book.created_at).toLocaleDateString()}
+                  <div className="flex gap-4">
+                    {/* 封面：有则显示原比例缩略图；无封面/加载失败时显示统一占位 */}
+                    <div className="flex-shrink-0 w-20 h-28 rounded-lg overflow-hidden bg-orange-50 border border-orange-100 flex items-center justify-center">
+                      {book.episodes?.cover_image_url ? (
+                        <img
+                          src={book.episodes.cover_image_url}
+                          alt={`${book.episodes?.episode_title || book.episodes?.series_name || ''} 封面`}
+                          className="w-full h-full object-contain"
+                          loading="lazy"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <BookOpen size={20} className="text-orange-200" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold flex items-center gap-2">
+                        {book.episodes?.series_name} 第{book.episodes?.episode_number}集
+                        {book.is_new === true && (
+                          <span className="text-xs bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full">
+                            新
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-sm text-gray-500">{book.episodes?.episode_title}</div>
+                      <div className="text-xs text-gray-400 mt-1">
+                        {book.level_tier} · {new Date(book.created_at).toLocaleDateString()}
+                      </div>
+                    </div>
                   </div>
                 </a>
               ))}
@@ -147,8 +167,24 @@ function BookSelectContent() {
                   href={`/book/${book.id}`}
                   className="block bg-white rounded-xl p-4 shadow hover:shadow-md transition"
                 >
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex gap-4 items-center">
+                    {/* 封面：有则显示原比例缩略图；无封面/加载失败时显示统一占位 */}
+                    <div className="flex-shrink-0 w-16 h-22 rounded-lg overflow-hidden bg-orange-50 border border-orange-100 flex items-center justify-center">
+                      {book.episodes?.cover_image_url ? (
+                        <img
+                          src={book.episodes.cover_image_url}
+                          alt={`${book.episodes?.episode_title || book.episodes?.series_name || ''} 封面`}
+                          className="w-full h-full object-contain"
+                          loading="lazy"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <BookOpen size={18} className="text-orange-200" />
+                      )}
+                    </div>
+                    <div className="flex-1">
                       <div className="font-bold">
                         {book.episodes?.series_name} 第{book.episodes?.episode_number}集
                       </div>
@@ -157,7 +193,7 @@ function BookSelectContent() {
                         {book.level_tier} · v{book.version} · {new Date(book.created_at).toLocaleDateString()}
                       </div>
                     </div>
-                    <div className="bg-orange-500 text-white px-4 py-2 rounded-lg flex items-center gap-2">
+                    <div className="flex-shrink-0 bg-orange-500 text-white px-4 py-2 rounded-lg flex items-center gap-2">
                       <BookOpen size={16} /> 阅读
                     </div>
                   </div>
