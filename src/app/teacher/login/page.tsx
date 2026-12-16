@@ -123,6 +123,16 @@ export default function TeacherLoginPage() {
             </div>
           </div>
 
+          {/* 忘记密码 */}
+          <div className="text-right">
+            <button
+              onClick={() => router.push('/forgot-password')}
+              className="text-sm text-[var(--color-src-primary)] hover:underline"
+            >
+              忘记密码？
+            </button>
+          </div>
+
           {/* 提交按钮 */}
           <button
             onClick={handleLogin}
